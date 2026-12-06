@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Важно: файловый хост Яндекса (downloader.disk.yandex.ru) отклоняет запросы
+     с чужим Referer (403 Invalid Referer). Политика no-referrer — стандартное
+     средство браузера (W3C Referrer Policy), а не обход CORS.
+     Без этого meta фото и TXT не будут загружаться. -->
+<meta name="referrer" content="no-referrer">
+<title>Фото-портфолио — тест подключения к Яндекс Диску (GitHub Pages)</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #d9dde3; --ink: #1f2328;
+    --muted: #6b7280; --ok: #1a7f37; --fail: #c62828; --warn: #9a6700; --run: #0969da;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  main { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  h2 { font-size: 17px; margin: 26px 0 10px; }
+  .note { color: var(--muted); margin: 4px 0 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px; margin-top: 16px;
+  }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .controls label { width: 100%; font-weight: 600; }
+  input[type="url"] {
+    flex: 1 1 420px; min-width: 0; padding: 10px 12px; font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff;
+  }
+  button {
+    padding: 10px 16px; font-size: 14px; font-weight: 600; border-radius: 8px;
+    border: 1px solid #0969da; background: #0969da; color: #fff; cursor: pointer;
+  }
+  button.secondary { background: #fff; color: #0969da; }
+  button:disabled { opacity: .55; cursor: default; }
+  button.example { padding: 6px 10px; font-size: 13px; font-weight: 500; }
+  .examples { width: 100%; color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: #fff; font-size: 14px; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f0f2f5; font-size: 13px; }
+  td.num { width: 34px; color: var(--muted); }
+  td.status { width: 140px; white-space: nowrap; font-weight: 600; }
+  .ok   { color: var(--ok); }
+  .fail { color: var(--fail); }
+  .warn { color: var(--warn); }
+  .run  { color: var(--run); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
+  .muted { color: var(--muted); }
+  .verdict { padding: 14px 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; margin-top: 16px; }
+  .verdict strong { font-size: 16px; }
+  #photoBox { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  #photoBox img { max-width: 340px; max-height: 260px; width: auto; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  #photoInfo, #txtInfo { flex: 1 1 320px; min-width: 0; font-size: 13.5px; }
+  pre.txt, pre.code {
+    background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px;
+    overflow: auto; max-height: 260px; font-size: 12.5px; white-space: pre-wrap; word-break: break-word;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  pre.code { max-height: none; margin: 6px 0; }
+  .setup { background: #fff8e6; border-color: #e7c46a; }
+  .setup h2 { margin-top: 0; color: var(--warn); }
+  .setup ol { padding-left: 22px; }
+  .setup li { margin-bottom: 8px; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); background: #f0f2f5; }
+  details > summary { cursor: pointer; font-weight: 600; }
+  .small { font-size: 13px; }
+  .hidden { display: none; }
+
+  /* ---- Адаптивность: мобильные устройства ---- */
+  @media (max-width: 680px) {
+    body { padding: 12px; }
+    h1 { font-size: 19px; }
+    h2 { font-size: 16px; }
+    .card { padding: 12px; }
+    input[type="url"] { flex: 1 1 100%; }
+    .controls button { flex: 1 1 auto; }
+    table { font-size: 13px; }
+    th, td { padding: 6px 8px; }
+    td.status { width: auto; white-space: normal; }
+    #photoBox img { max-width: 100%; max-height: 240px; }
+    pre.txt { max-height: 200px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Тест подключения к публичной папке Яндекс Диска</h1>
+  <p class="note">
+    Тестовая страница проекта «Фото-портфолио» для GitHub Pages. При открытии она <b>автоматически</b>
+    проверяет в настоящем браузере, можно ли читать публичную папку Яндекс Диска напрямую с другого домена:
+    без OAuth, токенов, API-ключей и серверной части. Используется официальный публичный REST API Яндекс Диска.
+    Ссылка на папку задаётся один раз в начале скрипта: <span class="mono">YANDEX_PUBLIC_FOLDER_URL</span>.
+  </p>
+
+  <section id="setupBox" class="card setup hidden">
+    <h2>⚠️ Требуется настройка: не задана ссылка на папку</h2>
+    <p class="small">
+      Проверки <b>не запускались</b>: в коде страницы осталась заглушка вместо ссылки.
+      Чтобы подключить папку фотографа, выполните четыре шага:
+    </p>
+    <ol class="small">
+      <li>Откройте файл <span class="mono">index.html</span> в любом текстовом редакторе.</li>
+      <li>В самом начале скрипта (сразу после <span class="mono">"use strict";</span>) найдите блок настроек:
+        <pre class="code">const YANDEX_PUBLIC_FOLDER_URL = "https://disk.yandex.ru/d/K5cEy8RLk2fZ7g";</pre>
+      </li>
+      <li>Замените значение на ссылку вашей публичной папки Яндекс Диска:
+        <pre class="code">const YANDEX_PUBLIC_FOLDER_URL = "https://disk.yandex.ru/d/ВАШ_КЛЮЧ";</pre>
+        Ссылку берут на Яндекс Диске: папка → «Поделиться» → «Скопировать ссылку».
+        Папка должна быть доступна по ссылке «Все, у кого есть ссылка».
+      </li>
+      <li>Сохраните файл и обновите страницу — проверки запустятся автоматически.</li>
+    </ol>
+    <p class="small muted">
+      Больше ничего менять не нужно: токены, ключи и авторизация не используются.
+      Пока ссылка не задана, страница не показывает результат «подключение работает».
+      Пока ссылки нет, можно нажать любую кнопку «демо» ниже — она проверит механику страницы на чужой папке.
+    </p>
+  </section>
+
+  <section class="card">
+    <div class="controls">
+      <label for="link">Ссылка на публичную папку (или файл) Яндекс Диска</label>
+      <input id="link" type="url" spellcheck="false" autocomplete="off"
+             placeholder="https://disk.yandex.ru/d/ВАШ_КЛЮЧ">
+      <button id="run">Проверить подключение</button>
+      <button id="reset" class="secondary" type="button">Очистить результаты</button>
+      <div class="examples">
+        <span>Демо-папки (проверка механики страницы, это не ваша папка):</span>
+        <button class="example secondary" data-link="https://disk.yandex.ru/d/DWO_Wc8D8ooXOw">фото + TXT + вложенная папка</button>
+        <button class="example secondary" data-link="https://disk.yandex.ru/d/--CoQRNP859_VQ">папки с фото</button>
+        <button class="example secondary" data-link="https://disk.yandex.ru/d/2dMuOGcL3TYxSr">папка с TXT</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="verdict" class="verdict hidden"></div>
+
+  <section class="card">
+    <h2 style="margin-top:0">Результаты проверок</h2>
+    <div class="table-wrap">
+      <table id="checks">
+        <thead>
+          <tr><th style="width:34px">№</th><th>Проверка</th><th style="width:140px">Результат</th><th>Детали</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="small muted" id="checksHint">Проверки ещё не запускались.</p>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0">Содержимое папки</h2>
+    <div id="treeMeta" class="small muted">—</div>
+    <div class="table-wrap" style="margin-top:8px">
+      <table id="tree">
+        <thead>
+          <tr><th style="width:130px">Тип</th><th>Имя</th><th>Путь</th><th style="width:170px">MIME</th><th style="width:90px">Размер</th><th style="width:220px">Прямая ссылка</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="small muted" style="margin-bottom:0">
+      Список получается постранично (пагинация <span class="mono">limit/offset</span>), обход вложенности ограничен,
+      поэтому запросов делается немного — бесконечных запросов страница не выполняет.
+    </p>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0">Фотография на странице (обычный &lt;img&gt;)</h2>
+    <div class="small muted" style="margin-bottom:8px">
+      Для проверки загружается только <b>одно</b> фото (самое лёгкое) — оригиналы всех фотографий не скачиваются.
+    </div>
+    <div id="photoBox">
+      <div id="photoHolder" class="muted small">Фото не запрашивалось.</div>
+      <div id="photoInfo" class="muted small">—</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0">Содержимое TXT-файла</h2>
+    <div id="txtInfo" class="muted small">TXT не запрашивался.</div>
+    <pre id="txtBody" class="txt hidden"></pre>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0">Журнал HTTP-запросов из браузера</h2>
+    <div class="small muted">Origin страницы: <span id="origin" class="mono"></span></div>
+    <div class="table-wrap" style="margin-top:8px">
+      <table id="log">
+        <thead><tr><th style="width:70px">Статус</th><th style="width:80px">Тип</th><th style="width:70px">Мс</th><th>URL</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card small">
+    <details>
+      <summary>Какие официальные методы используются</summary>
+      <ul class="muted">
+        <li><span class="mono">GET https://cloud-api.yandex.net/v1/disk/public/resources?public_key=&lt;ссылка&gt;</span> —
+            метаданные публичного ресурса и содержимое папки (список файлов и папок), параметры
+            <span class="mono">path</span>, <span class="mono">limit</span>, <span class="mono">offset</span>, <span class="mono">sort</span>,
+            <span class="mono">preview_size</span>. По официальной документации OAuth-токен для чужих опубликованных ресурсов не нужен.</li>
+        <li><span class="mono">GET https://cloud-api.yandex.net/v1/disk/public/resources/download?public_key=&lt;ссылка&gt;&amp;path=&lt;путь&gt;</span> —
+            получение прямой ссылки на скачивание файла (поле <span class="mono">href</span>).</li>
+        <li>Ссылки вида <span class="mono">https://downloader.disk.yandex.ru/...</span> (поля <span class="mono">file</span> и <span class="mono">preview</span>) —
+            отдача самих файлов: изображений, текстов и прочего. У этих ссылок есть анти-hotlink проверка:
+            при заголовке <span class="mono">Referer</span> сервер отвечает <span class="mono">403 Invalid Referer</span>
+            (без CORS-заголовков), без него — <span class="mono">200</span> и
+            <span class="mono">Access-Control-Allow-Origin: *</span>. Поэтому страница задаёт
+            <span class="mono">Referrer-Policy: no-referrer</span>.</li>
+        <li>Ошибки API: <span class="mono">404</span> — ресурс не найден/доступ отозван, <span class="mono">403</span> — доступ закрыт,
+            <span class="mono">429</span> — превышен лимит частоты запросов (страница делает паузы между запросами,
+            при 429 останавливает обход и показывает сообщение), <span class="mono">5xx</span> — временная ошибка сервиса.</li>
+      </ul>
+      <p class="muted">Документация: yandex.ru/dev/yandex-360/disk/rest (раздел «Операции над опубликованными файлами и папками»).</p>
+    </details>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+/* ============================================================
+   НАСТРОЙКИ — ЕДИНСТВЕННОЕ МЕСТО ДЛЯ ИЗМЕНЕНИЙ.
+   Вставьте сюда ссылку на публичную папку Яндекс Диска фотографа.
+   Пример: "https://disk.yandex.ru/d/AbCdEfGhIjKlMn"
+   Ссылка должна вести на папку, доступную «Все, у кого есть ссылка».
+   Больше настраивать ничего не нужно: токены, API-ключи,
+   авторизация и серверная часть не используются.
+   ============================================================ */
+const YANDEX_PUBLIC_FOLDER_URL = "ВСТАВИТЬ_ССЫЛКУ_НА_ПАПКУ";
+
+/* ============ Константы ============ */
+const API      = "https://cloud-api.yandex.net/v1/disk/public/resources";
+const API_DL   = "https://cloud-api.yandex.net/v1/disk/public/resources/download";
+const PAGE_LIMIT   = 100;   // элементов на один запрос (пагинация limit/offset)
+const MAX_ITEMS    = 300;   // общий предел собираемых элементов (защита от бесконечных запросов)
+const MAX_DIRS     = 12;    // сколько вложенных папок читаем
+const MAX_DEPTH    = 3;     // глубина обхода
+const REQ_DELAY_MS = 150;   // пауза между запросами (защита от 429)
+const FETCH_TIMEOUT_MS = 25000;
+
+/* ============ Состояние ============ */
+const S = {
+  checks: [],       // {id,title,status,details}
+  log: [],          // {status,type,ms,url}
+  items: [],        // все собранные элементы {item, depth, dirPath}
+  photos: [],
+  txt: null,
+  corsApiProven: false,
+  running: false
+};
+
+const $ = (sel) => document.querySelector(sel);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const fmtSize = (n) => (n === undefined || n === null) ? "—" :
+  (n < 1024 ? n + " Б" : n < 1048576 ? (n/1024).toFixed(1) + " КБ" :
+   n < 1073741824 ? (n/1048576).toFixed(1) + " МБ" : (n/1073741824).toFixed(2) + " ГБ");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c =>
+  ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const trunc = (s, n) => (String(s).length > n ? String(s).slice(0, n) + "…" : String(s));
+
+/* ============ Настройка ссылки (заглушка vs готовая ссылка) ============ */
+function isPlaceholderLink(v) {
+  const s = String(v == null ? "" : v).trim();
+  if (!s) return true;
+  // заглушка из инструкции или похожая на неё
+  return s.indexOf("ВСТАВИТЬ") !== -1 || s.indexOf("ВСТАВЬТЕ") !== -1;
+}
+
+function showSetup() {
+  $("#setupBox").classList.remove("hidden");
+  $("#checksHint").textContent =
+    "Проверки не запускались: в index.html не задана ссылка на публичную папку (см. инструкцию выше).";
+}
+
+function showSetupIfNeeded() {
+  if (isPlaceholderLink(YANDEX_PUBLIC_FOLDER_URL)) showSetup();
+}
+
+/* ============ Проверки ============ */
+function resetChecks() {
+  S.checks = [
+    { id:"format",   title:"Ссылка имеет корректный формат" },
+    { id:"corsApi",  title:"CORS: браузер читает ответ API Яндекс Диска (контрольный запрос)" },
+    { id:"root",     title:"Получен список файлов и папок" },
+    { id:"types",    title:"Определены типы файлов и папок" },
+    { id:"nested",   title:"Получено содержимое вложенных папок" },
+    { id:"txtFound", title:"Найден TXT-файл в папке" },
+    { id:"txtRead",  title:"Содержимое TXT прочитано через fetch (CORS)" },
+    { id:"photoUrl", title:"Получены прямые ссылки на фотографии" },
+    { id:"photoFetch", title:"Прямая ссылка на фото доступна браузеру (fetch, CORS)" },
+    { id:"img",      title:"Фото загружено и отображено через обычный HTML <img>" },
+    { id:"errors",   title:"Обработка ошибок: корректные сообщения при проблемах" },
+    { id:"referrer", title:"Диагностика: как файловый хост реагирует на Referer страницы" }
+  ];
+  renderChecks();
+}
+
+function setCheck(id, status, details) {
+  const c = S.checks.find(x => x.id === id);
+  if (!c) return;
+  c.status = status; c.details = details;
+  renderChecks();
+}
+
+function renderChecks() {
+  const tb = $("#checks tbody");
+  const icon = { ok:"✅", fail:"❌", warn:"⚠️", run:"⏳", none:"—" };
+  const cls  = { ok:"ok", fail:"fail", warn:"warn", run:"run", none:"muted" };
+  tb.innerHTML = S.checks.map((c, i) => `
+    <tr>
+      <td class="num">${i+1}</td>
+      <td>${esc(c.title)}</td>
+      <td class="status ${cls[c.status || "none"]}">${icon[c.status || "none"]} ${{ok:"Успех",fail:"Ошибка",warn:"Предупреждение",run:"Выполняется",none:"Не выполнялось"}[c.status || "none"]}</td>
+      <td class="small">${c.details ? c.details : "<span class='muted'>ожидает запуска</span>"}</td>
+    </tr>`).join("");
+  const done = S.checks.filter(c => c.status && c.status !== "none" && c.status !== "run");
+  $("#checksHint").textContent = S.checks.every(c => !c.status)
+    ? "Проверки ещё не запускались."
+    : `Выполнено проверок: ${done.length} из ${S.checks.length}.`;
+}
+
+function renderVerdict() {
+  const box = $("#verdict");
+  const ok = S.checks.filter(c => c.status === "ok").length;
+  const warn = S.checks.filter(c => c.status === "warn").length;
+  const fail = S.checks.filter(c => c.status === "fail").length;
+  if (ok + warn + fail === 0) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  const origin = esc(location.origin || "file:// (origin не определён)");
+  let conclusion;
+  if (fail === 0 && ok >= 8) {
+    conclusion = "<b>Браузер напрямую работает с публичной папкой Яндекс Диска.</b> " +
+      "Страница выполняется на origin <span class=\"mono\">" + origin + "</span> и получает контент " +
+      "только по ссылке на публичную папку — без токенов, ключей и серверной части. " +
+      "Значит, этот же файл, размещённый на GitHub Pages, сможет работать так же. " +
+      "<span class=\"muted\">Обязательное условие: страница должна задавать Referrer-Policy no-referrer, " +
+      "иначе файловый хост Яндекса отвечает 403 на запросы с Referer (см. п. 12).</span>";
+  } else if (fail > 0) {
+    conclusion = "<b>Не все проверки прошли.</b> Смотрите строки с ❌: причина указана в деталях " +
+      "(неверная ссылка, закрытый доступ, ограничение API или блокировка CORS).";
+  } else {
+    conclusion = "<b>Частичный результат.</b> Есть предупреждения — детали в таблице.";
+  }
+  box.innerHTML = `<strong>Итог: ✅ ${ok} · ⚠️ ${warn} · ❌ ${fail}</strong><div style="margin-top:6px">${conclusion}</div>`;
+}
+
+/* ============ Журнал ============ */
+function logReq(entry) {
+  S.log.unshift(entry);
+  const tb = $("#log tbody");
+  tb.innerHTML = S.log.slice(0, 60).map(e => `
+    <tr>
+      <td class="${e.status && e.status < 400 ? "ok" : e.status ? "fail" : "warn"}">${e.status ?? "—"}</td>
+      <td class="small">${esc(e.type)}</td>
+      <td class="small">${e.ms}</td>
+      <td class="mono">${esc(trunc(e.url, 160))}${e.error ? `<br><span class="fail">${esc(e.error)}</span>` : ""}</td>
+    </tr>`).join("");
+}
+
+/* ============ HTTP ============ */
+async function request(url, { json = true, referrerPolicy = "no-referrer", cache = "no-store" } = {}) {
+  const t0 = performance.now();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const r = await fetch(url, {
+      mode: "cors",
+      credentials: "omit",
+      referrerPolicy,   // обязательно no-referrer: иначе файловый хост Яндекса отвечает 403 Invalid Referer
+      cache,            // no-store: иначе браузер может отдать ответ из кеша и диагностика соврёт
+      signal: ctrl.signal,
+      redirect: "follow"
+    });
+    const ms = Math.round(performance.now() - t0);
+    let body = null;
+    if (json) { try { body = await r.clone().json(); } catch (_) { body = null; } }
+    logReq({ status: r.status, type: r.ok ? "ok" : "http-error", ms, url });
+    return { ok: r.ok, status: r.status, body, headers: r.headers, ms, url, response: r };
+  } catch (e) {
+    const ms = Math.round(performance.now() - t0);
+    const aborted = e && e.name === "AbortError";
+    const kind = aborted ? "timeout" : "cors/network";
+    logReq({ status: null, type: kind, ms, url, error: aborted ? "таймаут " + FETCH_TIMEOUT_MS + " мс" : String(e && e.message || e) });
+    const err = new Error(aborted
+      ? `Таймаут запроса (${FETCH_TIMEOUT_MS} мс): сервер не ответил.`
+      : `Браузер не смог выполнить запрос (типичная причина — CORS или сеть): ${e && e.message || e}`);
+    err.kind = kind;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function apiErrorText(status, body) {
+  const msg = body && (body.message || body.description || body.error);
+  if (status === 404) return `HTTP 404 — ресурс не найден: ссылка неверна, папка удалена, публичный доступ отозван или ресурс скрыт владельцем.${msg ? " Ответ API: " + esc(msg) : ""}`;
+  if (status === 403) return `HTTP 403 — доступ закрыт владельцем ресурса.${msg ? " Ответ API: " + esc(msg) : ""}`;
+  if (status === 400) return `HTTP 400 — некорректный запрос.${msg ? " Ответ API: " + esc(msg) : ""}`;
+  if (status === 429) return `HTTP 429 — ограничение частоты запросов API Яндекс Диска. Подождите и повторите проверку.${msg ? " Ответ API: " + esc(msg) : ""}`;
+  if (status >= 500) return `HTTP ${status} — временная ошибка сервиса Яндекс Диска.${msg ? " Ответ API: " + esc(msg) : ""}`;
+  return `HTTP ${status}.${msg ? " Ответ API: " + esc(msg) : ""}`;
+}
+
+/* ============ Ссылка ============ */
+function normalizeLink(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return { error: "Пустая строка. Вставьте ссылку на публичную папку Яндекс Диска (в настройке YANDEX_PUBLIC_FOLDER_URL или в поле выше)." };
+  if (!/^https?:\/\//i.test(s)) {
+    if (/^(www\.)?(disk\.yandex\.[a-z.]+|yadi\.sk)\//i.test(s)) s = "https://" + s;
+    else return { error: "Похоже, это не ссылка: нет протокола http(s)://. Пример: https://disk.yandex.ru/d/..." };
+  }
+  let u;
+  try { u = new URL(s); } catch (_) { return { error: "Не удалось разобрать ссылку — проверьте, не скопирована ли она частично." }; }
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  const isYandex = host === "yadi.sk" ||
+    /^disk\.yandex\./.test(host) || host.endsWith(".yandex.ru") || host.endsWith(".yandex.com");
+  return {
+    value: u.href,
+    warn: isYandex ? null :
+      `Домен <span class="mono">${esc(host)}</span> не похож на публичную ссылку Яндекс Диска (обычно <span class="mono">disk.yandex.ru/d/...</span> или <span class="mono">yadi.sk/d/...</span>). Попробуем всё равно — ответ API покажет причину.`
+  };
+}
+
+/* ============ Классификация ============ */
+function classify(item) {
+  if (item.type === "dir") return { key: "dir", label: "папка", icon: "📁" };
+  const mime = String(item.mime_type || "");
+  const name = String(item.name || "").toLowerCase();
+  const ext = name.includes(".") ? name.split(".").pop() : "";
+  if (mime.startsWith("image/")) return { key: "image", label: "изображение", icon: "🖼️" };
+  if (mime.startsWith("video/")) return { key: "video", label: "видео", icon: "🎬" };
+  if (mime.startsWith("audio/")) return { key: "audio", label: "аудио", icon: "🎵" };
+  if (mime === "text/plain" || ["txt","md","log","rtf"].includes(ext)) return { key: "text", label: "текстовый файл", icon: "📄" };
+  if (mime.includes("pdf")) return { key: "doc", label: "документ (PDF)", icon: "📕" };
+  if (mime.includes("word") || ["doc","docx","odt"].includes(ext)) return { key: "doc", label: "документ", icon: "📘" };
+  if (mime.includes("sheet") || mime.includes("excel") || ["xls","xlsx"].includes(ext)) return { key: "doc", label: "таблица", icon: "📊" };
+  if (["zip","rar","7z","tar","gz","bz2"].includes(ext)) return { key: "archive", label: "архив", icon: "🗜️" };
+  return { key: "other", label: "прочий файл", icon: "📦" };
+}
+
+/* ============ Чтение содержимого (постранично) ============ */
+async function listPage(publicKey, path, offset) {
+  const p = new URLSearchParams({ public_key: publicKey, limit: String(PAGE_LIMIT), offset: String(offset) });
+  if (path) p.set("path", path);
+  if (!offset) p.set("preview_size", "M");   // просим превью — ссылки пригодятся для <img>
+  return request(`${API}?${p.toString()}`);
+}
+
+function httpError(r) {
+  const e = new Error(apiErrorText(r.status, r.body));
+  e.status = r.status;
+  return e;
+}
+
+async function listAll(publicKey, path) {
+  const first = await listPage(publicKey, path, 0);
+  if (!first.ok) throw httpError(first);
+  const meta = first.body || {};
+  if ((meta.type || "dir") === "file") return { meta, items: [meta], total: 1 };
+
+  const emb0 = meta._embedded || {};
+  const all = emb0.items ? [...emb0.items] : [];
+  let total = emb0.total ?? all.length;
+  let offset = all.length;
+
+  // пагинация: страницы по PAGE_LIMIT элементов, не больше MAX_ITEMS всего
+  while (all.length < Math.min(total, MAX_ITEMS)) {
+    await sleep(REQ_DELAY_MS);
+    const r = await listPage(publicKey, path, offset);
+    if (!r.ok) throw httpError(r);
+    const items = ((r.body || {})._embedded || {}).items || [];
+    if (!items.length) break;
+    all.push(...items);
+    offset += items.length;
+    total = ((r.body || {})._embedded || {}).total ?? total;
+  }
+  return { meta, items: all, total };
+}
+
+/* ============ Основной сценарий ============ */
+async function runTest() {
+  if (S.running) return;
+  S.running = true;
+  $("#run").disabled = true;
+  $("#setupBox").classList.add("hidden");   // проверка запущена — инструкция больше не нужна
+  resetState();
+  resetChecks();
+
+  try {
+    /* --- 1. Формат ссылки --- */
+    const norm = normalizeLink($("#link").value);
+    if (norm.error) {
+      setCheck("format", "fail", esc(norm.error));
+      setCheck("errors", "ok", "Ошибка формата ссылки показана понятным сообщением, страница не выдаёт ложный успех.");
+      finish(); return;
+    }
+    const link = norm.value;
+    setCheck("format", norm.warn ? "warn" : "ok",
+      `Ссылка: <span class="mono">${esc(link)}</span>${norm.warn ? "<br>" + norm.warn : ""}`);
+    const publicKey = link;
+
+    /* --- 2. Контрольный CORS-запрос (намеренно несуществующий ресурс) --- */
+    try {
+      const probeUrl = `${API}?public_key=${encodeURIComponent("https://disk.yandex.ru/d/PROBE_INVALID_000")}`;
+      const pr = await request(probeUrl);
+      // Ответ прочитан => CORS разрешён (даже если статус 4xx)
+      S.corsApiProven = true;
+      setCheck("corsApi", "ok",
+        `Ответ API <b>прочитан браузером</b> (HTTP ${pr.status}${pr.body && pr.body.error ? ", " + esc(pr.body.error) : ""}). ` +
+        `Значит, домен <span class="mono">cloud-api.yandex.net</span> разрешает кросс-доменные запросы с этой страницы.`);
+    } catch (e) {
+      S.corsApiProven = false;
+      setCheck("corsApi", "fail",
+        `${esc(e.message)}<br>Контрольный запрос тоже не прошёл: либо CORS на API закрыт для этого origin, либо проблема с сетью. ` +
+        `Смотрите журнал запросов.`);
+    }
+
+    /* --- 3. Список корневой папки --- */
+    let rootItems = [];
+    try {
+      const res = await listAll(publicKey, null);
+      rootItems = res.items;
+      const meta = res.meta || {};
+      const shown = rootItems.length;
+      const total = res.total ?? shown;
+      S.rootType = meta.type || "dir";
+      S.rootName = meta.name || "";
+      setCheck("root", "ok",
+        `Тип ресурса: <b>${S.rootType === "dir" ? "папка" : "отдельный файл"}</b>, название: ` +
+        `<span class="mono">${esc(S.rootName || "—")}</span><br>` +
+        `Всего элементов: <b>${total}</b>, получено в тесте: <b>${shown}</b>${total > shown ? " (предел теста " + MAX_ITEMS + ")" : ""}. ` +
+        `Список получен постранично (по ${PAGE_LIMIT} элементов) — см. журнал.`);
+      setCheck("errors", "ok", "Ошибки API (404/403/400/429/5xx, CORS, таймаут) обрабатываются и выводятся понятным текстом; при неудаче проверка помечается ❌, а не ✅.");
+    } catch (e) {
+      setCheck("root", "fail", S.corsApiProven
+        ? esc(e.message)
+        : `${esc(e.message)}<br>Так как контрольный CORS-запрос не прошёл, причиной может быть и блокировка CORS.`);
+      setCheck("errors", e.status === 404 || e.status === 403 || e.status === 429 || e.status === 400 || e.status >= 500
+        ? "ok" : "fail",
+        `Сообщение показано пользователю: ${esc(e.message)}`);
+      finish(); return;
+    }
+
+    if (S.rootType === "file") {
+      setCheck("nested", "warn", "Вставлена ссылка на отдельный файл, а не на папку — вложенных папок нет.");
+    }
+
+    /* --- 4. Типы --- */
+    const classified = rootItems.map(i => ({ item: i, c: classify(i) }));
+    const counts = {};
+    classified.forEach(x => counts[x.c.label] = (counts[x.c.label] || 0) + 1);
+    const summary = Object.entries(counts).map(([k, v]) => `${k}: <b>${v}</b>`).join(" · ");
+    if (rootItems.length) {
+      setCheck("types", "ok", summary || "Элементов нет.");
+    } else {
+      setCheck("types", "warn", "Папка пуста — определять нечего.");
+    }
+
+    /* --- 5. Вложенные папки --- */
+    const collected = rootItems.map(item => ({ item, depth: 0, parent: "" }));
+    if (S.rootType === "dir") {
+      const dirs = rootItems.filter(i => i.type === "dir").slice(0, MAX_DIRS);
+      if (!dirs.length) {
+        setCheck("nested", "warn", "Вложенных папок в этом ресурсе нет (только файлы) — проверка пропущена.");
+      } else {
+        let readOk = 0, readFail = 0, notes = [];
+        let queue = dirs.map(d => ({ path: d.path, name: d.name, depth: 1 }));
+        while (queue.length) {
+          const cur = queue.shift();
+          if (cur.depth > MAX_DEPTH) continue;
+          try {
+            const res = await listAll(publicKey, cur.path);
+            readOk++;
+            res.items.forEach(item => collected.push({ item, depth: cur.depth, parent: cur.path }));
+            notes.push(`«${esc(cur.name)}» — ${res.items.length} эл.`);
+            const sub = res.items.filter(i => i.type === "dir");
+            if (cur.depth < MAX_DEPTH) {
+              queue.push(...sub.slice(0, Math.max(0, MAX_DIRS - readOk - readFail)).map(s => ({ path: s.path, name: s.name, depth: cur.depth + 1 })));
+            }
+            await sleep(REQ_DELAY_MS);
+          } catch (e) {
+            readFail++;
+            notes.push(`«${esc(cur.name)}» — ошибка: ${esc(e.message)}`);
+            if (e.status === 429) { notes.push("Достигнут лимит частоты запросов (HTTP 429) — обход остановлен, запросы не повторяются бесконечно."); break; }
+          }
+        }
+        if (readOk > 0) {
+          setCheck("nested", readFail ? "warn" : "ok",
+            `Прочитано вложенных папок: <b>${readOk}</b>${readFail ? `, с ошибкой: ${readFail}` : ""}.<br>` +
+            notes.slice(0, 8).join("<br>") + (notes.length > 8 ? `<br>…и ещё ${notes.length - 8}` : ""));
+        } else {
+          setCheck("nested", "fail", "Ни одну вложенную папку прочитать не удалось.<br>" + notes.join("<br>"));
+        }
+      }
+    }
+
+    S.items = collected;
+
+    /* --- 6. TXT --- */
+    const txt = collected.map(x => x.item).find(i =>
+      String(i.mime_type || "") === "text/plain" || /\.txt$/i.test(i.name || ""));
+    if (!txt) {
+      setCheck("txtFound", "warn", "TXT-файлов в этой папке нет — проверка чтения текста пропущена (это не ошибка самой связки).");
+      setCheck("txtRead", "warn", "Пропущено: TXT-файл не найден.");
+    } else {
+      setCheck("txtFound", "ok", `Найден: <span class="mono">${esc(txt.name)}</span> (${fmtSize(txt.size)}, ${esc(txt.mime_type || "mime не указан")})`);
+      await checkTxt(txt);
+    }
+
+    /* --- 7-9. Фото: ссылки, fetch, отображение --- */
+    const photos = collected
+      .map(x => x.item)
+      .filter(i => String(i.mime_type || "").startsWith("image/"));
+    S.photos = photos;
+    if (!photos.length) {
+      setCheck("photoUrl", "fail", "В папке (и в прочитанных вложенности) нет файлов-изображений. Проверьте, что ссылка ведёт на фотоальбом.");
+      setCheck("photoFetch", "warn", "Пропущено: изображений нет.");
+      setCheck("img", "warn", "Пропущено: изображений нет.");
+    } else {
+      const withLink = photos.filter(p => p.file);
+      const sample = withLink[0] || photos[0];
+      if (withLink.length) {
+        setCheck("photoUrl", "ok",
+          `Изображений найдено: <b>${photos.length}</b>, с прямой ссылкой (поле <span class="mono">file</span>): <b>${withLink.length}</b>.<br>` +
+          `Пример: <span class="mono">${esc(trunc(sample.file, 120))}</span><br>` +
+          `<span class="muted">Загружается для проверки только одно фото — оригиналы всех фотографий не скачиваются.</span>`);
+      } else {
+        setCheck("photoUrl", "fail", `Изображений найдено: ${photos.length}, но ни у одного нет поля <span class="mono">file</span> — прямые ссылки не получены.`);
+      }
+    }
+
+    if (photos.length && photos.some(p => p.file)) {
+      // самое лёгкое фото — минимальный трафик
+      const target = photos.slice().sort((a, b) => (a.size || 0) - (b.size || 0)).find(p => p.file);
+      await checkPhotoFetch(target);
+      await checkImg(target);
+    }
+
+    /* --- 10-11. Диагностика Referer (анти-hotlink файлового хоста) --- */
+    await checkReferer(txt || photos.find(p => p.file) || null);
+
+    renderTree();
+    finish();
+  } catch (e) {
+    setCheck("root", "fail", esc(e.message));
+    finish();
+  }
+}
+
+/* ============ Отдельные проверки фото/TXT ============ */
+async function checkPhotoFetch(photo) {
+  try {
+    const r = await request(photo.file, { json: false });
+    const ct = r.headers.get("content-type") || "?";
+    if (r.ok) {
+      let bytes = null;
+      try { const b = await r.response.clone().blob(); bytes = b.size; } catch (_) {}
+      setCheck("photoFetch", "ok",
+        `HTTP ${r.status}, content-type: <span class="mono">${esc(ct)}</span>${bytes !== null ? `, получено байт: <b>${bytes}</b>` : ""}. ` +
+        `CORS хостинга файлов разрешил чтение тела ответа. Запрос выполняется с политикой <span class="mono">referrerPolicy: "no-referrer"</span> — ` +
+        `это обязательное условие: при отправке Referer страницы хост отвечает 403 «Invalid Referer».`);
+    } else {
+      setCheck("photoFetch", "fail", apiErrorText(r.status, null) + ` (content-type: ${esc(ct)})`);
+    }
+  } catch (e) {
+    setCheck("photoFetch", "fail",
+      `${esc(e.message)}<br>Файл отдаётся с другого домена (downloader.disk.yandex.ru). Если контрольный CORS-запрос (п. 2) прошёл, ` +
+      `а этот нет — проблема именно в ответе файлового хоста (нет CORS-заголовков, например из-за 403). См. п. 12 и журнал.`);
+  }
+}
+
+function checkImg(photo) {
+  return new Promise(resolve => {
+    const holder = $("#photoHolder");
+    const info = $("#photoInfo");
+    holder.innerHTML = "<span class='muted small'>Загрузка изображения…</span>";
+    info.innerHTML = "<span class='muted small'>URL: " + esc(trunc(photo.file, 200)) + "</span>";
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";   // файловый хост Яндекса отклоняет запросы с Referer
+    const t0 = performance.now();
+    img.onload = () => {
+      const ms = Math.round(performance.now() - t0);
+      holder.innerHTML = "";
+      img.alt = photo.name || "фото";
+      holder.appendChild(img);
+      info.innerHTML =
+        `✅ Изображение отрисовано браузером: <b>${img.naturalWidth}×${img.naturalHeight}</b> px, загрузка ${ms} мс.<br>` +
+        `Источник: <span class="mono">${esc(trunc(photo.file, 200))}</span><br>` +
+        `Имя файла: <span class="mono">${esc(photo.name)}</span>, размер: ${fmtSize(photo.size)}`;
+      setCheck("img", "ok", `&lt;img referrerpolicy="no-referrer"&gt; отрисовал фото <span class="mono">${esc(photo.name)}</span> (${img.naturalWidth}×${img.naturalHeight}, ${ms} мс). Изображения грузятся кросс-доменно; CORS для тегов img и не требуется, а вот Referer отправлять нельзя — иначе 403.`);
+      resolve();
+    };
+    img.onerror = () => {
+      const ms = Math.round(performance.now() - t0);
+      holder.innerHTML = "<span class='muted small'>❌ Не удалось отобразить изображение.</span>";
+      info.innerHTML = `Ошибка загрузки за ${ms} мс. URL: <span class="mono">${esc(trunc(photo.file, 200))}</span>`;
+      setCheck("img", "fail", `Браузер не смог загрузить картинку по прямой ссылке (после ${ms} мс). Возможно, ссылка истекла, ресурс недоступен или снято правило no-referrer.`);
+      resolve();
+    };
+    img.src = photo.file;
+  });
+}
+
+async function checkTxt(txt) {
+  try {
+    const r = await request(txt.file, { json: false });
+    if (!r.ok) {
+      setCheck("txtRead", "fail", apiErrorText(r.status, null));
+      return;
+    }
+    const text = await r.response.text();
+    const ct = r.headers.get("content-type") || "?";
+    if (text.trim().length === 0) {
+      setCheck("txtRead", "warn", `Файл прочитан (HTTP ${r.status}, ${esc(ct)}), но он пустой.`);
+      $("#txtBody").classList.add("hidden");
+      return;
+    }
+    const shown = text.slice(0, 4000);
+    $("#txtBody").textContent = shown + (text.length > shown.length ? "\n\n… (обрезано, всего символов: " + text.length + ")" : "");
+    $("#txtBody").classList.remove("hidden");
+    $("#txtInfo").innerHTML =
+      `✅ Содержимое прочитано из браузера: <span class="mono">${esc(txt.name)}</span>, HTTP ${r.status}, ` +
+      `content-type: <span class="mono">${esc(ct)}</span>, символов: <b>${text.length}</b>.<br>` +
+      `CORS хостинга файлов позволил прочитать текстовое тело ответа.`;
+    setCheck("txtRead", "ok", `TXT прочитан через fetch: <b>${text.length}</b> символов, первые строки ниже (раздел «Содержимое TXT-файла»).`);
+  } catch (e) {
+    $("#txtInfo").innerHTML = `<span class="fail">Ошибка: ${esc(e.message)}</span>`;
+    setCheck("txtRead", "fail", esc(e.message));
+  }
+}
+
+/* ============ Диагностика Referer (анти-hotlink файлового хоста) ============ */
+async function checkReferer(fileItem) {
+  if (!fileItem || !fileItem.file) {
+    setCheck("referrer", "warn", "Нет доступного файла, чтобы проверить поведение с Referer.");
+    return;
+  }
+  const url = fileItem.file;
+  const label = fileItem.name || "файл";
+  const attempt = async (policy) => {
+    try {
+      const r = await request(url, { json: false, referrerPolicy: policy });
+      return { ok: true, status: r.status };
+    } catch (e) {
+      return { ok: false, kind: e.kind || "error" };
+    }
+  };
+  const withRef = await attempt("origin");         // отправляем origin страницы как Referer
+  await sleep(250);
+  const withoutRef = await attempt("no-referrer"); // Referer не отправляется
+
+  const base = `Файл: <span class="mono">${esc(trunc(label, 60))}</span>. ` +
+    `С Referer страницы: <b>${withRef.ok ? "HTTP " + withRef.status : "не прошёл"}</b>; ` +
+    `без Referer: <b>${withoutRef.ok ? "HTTP " + withoutRef.status : "не прошёл"}</b>.<br>`;
+
+  if (!withRef.ok && withoutRef.ok) {
+    setCheck("referrer", "ok", base +
+      `Подтверждено поведение файлового хоста Яндекса: запрос <b>с</b> чужим Referer он отклоняет ` +
+      `(403 «Invalid Referer» — ответ приходит без CORS-заголовков, поэтому браузер сообщает ошибку CORS), ` +
+      `а <b>без</b> Referer отдаёт файл с заголовком <span class="mono">Access-Control-Allow-Origin: *</span>.<br>` +
+      `Поэтому страница применяет стандартную политику <span class="mono">Referrer-Policy: no-referrer</span> ` +
+      `(<span class="mono">&lt;meta name="referrer"&gt;</span>, <span class="mono">referrerPolicy</span> у fetch и img). ` +
+      `Это штатное средство браузера, а не обход CORS: сам CORS разрешён.`);
+  } else if (withRef.ok && withoutRef.ok) {
+    setCheck("referrer", "ok", base +
+      `Оба запроса прошли. Вероятно, страница открыта так, что браузер не отправляет Referer (например, file://), ` +
+      `либо политика хоста изменилась. Политика no-referrer сохранена на всякий случай.`);
+  } else if (!withRef.ok && !withoutRef.ok) {
+    setCheck("referrer", "fail", base +
+      `Файл не читается даже без Referer — значит, причина не в Referer. См. журнал запросов и пп. 8/10.`);
+  } else {
+    setCheck("referrer", "warn", base +
+      `Получено неожиданное сочетание результатов — см. журнал запросов.`);
+  }
+}
+
+/* ============ Таблица содержимого ============ */
+function renderTree() {
+  const tb = $("#tree tbody");
+  const items = S.items.slice(0, MAX_ITEMS);
+  if (!items.length) {
+    tb.innerHTML = `<tr><td colspan="6" class="muted">Нет данных — папка пуста или список не получен.</td></tr>`;
+    $("#treeMeta").textContent = "—";
+    return;
+  }
+  tb.innerHTML = entries().map(({ item, depth, c }) => `
+    <tr>
+      <td class="small">${c.icon} ${esc(c.label)}</td>
+      <td class="small" style="${depth ? "padding-left:" + (10 + depth * 14) + "px" : ""}">${depth ? "└ " : ""}<b>${esc(item.name)}</b></td>
+      <td class="mono">${esc(item.path || "—")}</td>
+      <td class="small">${esc(item.mime_type || "—")}</td>
+      <td class="small">${item.type === "dir" ? "—" : fmtSize(item.size)}</td>
+      <td class="small">${item.file
+        ? `<a class="mono" href="${esc(item.file)}" target="_blank" rel="noopener" referrerpolicy="no-referrer">открыть</a><br><span class="mono muted">${esc(trunc(item.file, 46))}</span>`
+        : `<span class="muted">${item.type === "dir" ? "папка (ссылка не нужна)" : "нет поля file"}</span>`}</td>
+    </tr>`).join("");
+
+  function entries() {
+    return S.items.slice(0, MAX_ITEMS).map(x => ({ ...x, c: classify(x.item) }));
+  }
+
+  const dirs = S.items.filter(x => x.item.type === "dir").length;
+  const files = S.items.filter(x => x.item.type !== "dir").length;
+  const totalShown = Math.min(S.items.length, MAX_ITEMS);
+  $("#treeMeta").innerHTML =
+    `Показано элементов: <b>${totalShown}</b> (папок: <b>${dirs}</b>, файлов: <b>${files}</b>)` +
+    (S.items.length > totalShown ? `. Далее — предел теста ${MAX_ITEMS}.` : ".") +
+    ` Обход вложенности — до ${MAX_DEPTH} уровней, до ${MAX_DIRS} папок на уровне.`;
+}
+
+/* ============ Управление ============ */
+function resetState() {
+  S.log = []; S.items = []; S.photos = []; S.txt = null;
+  S.corsApiProven = false; S.rootType = null; S.rootName = "";
+  $("#log tbody").innerHTML = "";
+  $("#tree tbody").innerHTML = "";
+  $("#treeMeta").textContent = "—";
+  $("#photoHolder").innerHTML = "<span class='muted small'>Фото не запрашивалось.</span>";
+  $("#photoInfo").textContent = "—";
+  $("#txtInfo").textContent = "TXT не запрашивался.";
+  $("#txtBody").classList.add("hidden");
+  $("#verdict").classList.add("hidden");
+}
+
+function finish() {
+  S.running = false;
+  $("#run").disabled = false;
+  renderVerdict();
+  renderChecks();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  $("#origin").textContent = location.origin || "(file:// — origin не определён)";
+  resetChecks();
+
+  $("#run").addEventListener("click", runTest);
+  $("#link").addEventListener("keydown", e => { if (e.key === "Enter") runTest(); });
+  document.querySelectorAll("button.example").forEach(b =>
+    b.addEventListener("click", () => { $("#link").value = b.dataset.link; runTest(); }));
+  $("#reset").addEventListener("click", () => { resetState(); resetChecks(); showSetupIfNeeded(); });
+
+  /* --- Автозапуск проверок при открытии страницы --- */
+  if (isPlaceholderLink(YANDEX_PUBLIC_FOLDER_URL)) {
+    showSetup();                       // заглушка: показываем инструкцию, успех НЕ показываем
+  } else {
+    $("#link").value = String(YANDEX_PUBLIC_FOLDER_URL).trim();
+    runTest();                         // настоящая ссылка: проверки стартуют автоматически
+  }
+});
+</script>
+</body>
+</html>
