@@ -261,6 +261,47 @@ function renderCollections() {
   sec.hidden = false;
 }
 
+/* ============ Главная без фотографий ============ */
+/* Если на главной нет фото — коллекции становятся главной страницей:
+   плитки открыты сразу, кнопка показа/скрытия не нужна. */
+function applyHomeFallback() {
+  const empty = $("#galleryEmpty");
+  if (S.collections.length) {
+    empty.hidden = true;
+    $("#collectionsToggle").hidden = true;          // кнопки управления коллекциями нет
+    $("#collectionsToggle").setAttribute("aria-expanded", "true");
+    $("#collectionsPanel").classList.add("open");   // плитки открыты как главная страница
+  } else {
+    empty.textContent = "Фотографии скоро появятся.";
+    empty.hidden = false;                          // ни фото, ни коллекций — обычная заглушка
+  }
+}
+
+/* ============ Мало фото на главной ============ */
+/* Колонок ровно столько, сколько фото: ширина экрана заполнена,
+   пропорции сохранены (1 фото — баннер во всю ширину). */
+function galleryBaseCols() {
+  const w = window.innerWidth;
+  if (w <= 620)  return 2;    // те же брейкпоинты, что у .gallery в CSS
+  if (w <= 850)  return 4;
+  if (w <= 1150) return 5;
+  if (w <= 1500) return 6;
+  return 7;
+}
+
+function applyHomeLayout() {
+  const g = $("#gallery");
+  const n = Feed.photos.length;
+  if (Feed.mode !== "home" || !n || n >= galleryBaseCols()) {
+    g.classList.remove("is-banner", "is-single");
+    g.style.gridTemplateColumns = "";
+    return;
+  }
+  g.classList.add("is-banner");
+  g.classList.toggle("is-single", n === 1);
+  g.style.gridTemplateColumns = "repeat(" + n + ", minmax(0, 1fr))";
+}
+
 /* ============ Галерея ============ */
 function setGalleryStatus(text) {
   const el = $("#galleryStatus");
@@ -273,6 +314,7 @@ function showLoadError(msg) {
   el.textContent = "Не удалось загрузить данные с Яндекс Диска: " + msg;
   el.hidden = false;
   setGalleryStatus("");
+  document.body.classList.remove("is-loading");   // скелетоны убираем — вместо них сообщение
 }
 
 /* ---------- Порционная загрузка: очередь миниатюр (не больше 5 одновременно) ---------- */
@@ -403,21 +445,26 @@ function feedRenderNew() {
   S.currentPhotos = photos;                  // список для полноэкранного просмотра
   if (!photos.length) {
     if (Feed.cache && Feed.cache.done) {
-      empty.textContent = Feed.mode === "home"
-        ? "Фотографии скоро появятся."
-        : "В этой коллекции пока нет фотографий.";
-      empty.hidden = false;
+      if (Feed.mode === "home") applyHomeFallback();   // коллекции вместо пустой главной
+      else {
+        empty.textContent = "В этой коллекции пока нет фотографий.";
+        empty.hidden = false;
+      }
     }
+    applyHomeLayout();
     return;
   }
   empty.hidden = true;
+  if (Feed.mode === "home") $("#collectionsToggle").hidden = false;   // фото есть — кнопка коллекций на месте
   const start = Feed.shown;
-  if (start >= photos.length) return;
-  const frag = document.createDocumentFragment();
-  for (let i = start; i < photos.length; i++) frag.appendChild(buildFigure(photos[i], i, i - start));
-  gallery.appendChild(frag);
-  Feed.shown = photos.length;
-  pumpImages();                              // миниатюры ближайших фото — в очередь
+  if (start < photos.length) {
+    const frag = document.createDocumentFragment();
+    for (let i = start; i < photos.length; i++) frag.appendChild(buildFigure(photos[i], i, i - start));
+    gallery.appendChild(frag);
+    Feed.shown = photos.length;
+    pumpImages();                              // миниатюры ближайших фото — в очередь
+  }
+  applyHomeLayout();                           // мало фото на главной → сетка во всю ширину
 }
 
 /* Конец страницы близко? Тогда — следующая порция. */
@@ -487,6 +534,8 @@ async function startFeed(path, mode) {
   const gallery = $("#gallery");
   for (const q of IMG_QUEUE) q.dead = true;   // отменяем задачи прежней галереи
   gallery.textContent = "";
+  gallery.classList.remove("is-banner", "is-single");   // баннерная раскладка — только для главной
+  gallery.style.gridTemplateColumns = "";
   $("#galleryEmpty").hidden = true;
   feedHideRetry();
   feedStatus(false);
@@ -496,10 +545,10 @@ async function startFeed(path, mode) {
     feedCheck();
   } else if (path) {
     await feedMore();                        // первая порция из 30 фотографий
+  } else if (mode === "home") {
+    applyHomeFallback();                     // папки «Главная страница» нет — работают коллекции
   } else {
-    $("#galleryEmpty").textContent = mode === "home"
-      ? "Фотографии скоро появятся."
-      : "В этой коллекции пока нет фотографий.";
+    $("#galleryEmpty").textContent = "В этой коллекции пока нет фотографий.";
     $("#galleryEmpty").hidden = false;
   }
 }
@@ -667,6 +716,7 @@ async function init() {
   setGalleryStatus("");
 
   await startFeed(S.mainPath, "home");       // первая порция 30 фотографий
+  document.body.classList.remove("is-loading");   // данные есть — скелетоны скрываем
   await covers;
 }
 
@@ -870,6 +920,16 @@ document.addEventListener("DOMContentLoaded", () => {
   };
   window.addEventListener("scroll", syncUpBtn, { passive: true });
   syncUpBtn();
+
+  // --- Баннерная раскладка главной: пересчёт колонок при изменении ширины ---
+  let layoutRaf = 0;
+  window.addEventListener("resize", () => {
+    if (layoutRaf) return;
+    layoutRaf = requestAnimationFrame(() => {
+      layoutRaf = 0;
+      if (Feed.mode === "home" && Feed.photos.length) applyHomeLayout();
+    });
+  }, { passive: true });
   upBtn.addEventListener("click", () => {
     window.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" });
   });
@@ -970,6 +1030,23 @@ document.addEventListener("DOMContentLoaded", () => {
   .contacts a:hover { color: var(--text); }
   .c-ico { width: 15px; height: 15px; flex: none; opacity: .85; }
   .head-right { position: relative; display: flex; align-items: center; gap: 16px; }
+
+  /* ---------- Скелетоны загрузки (шапка, подвал, галерея) ---------- */
+  .skel {
+    display: inline-block; border-radius: 4px;
+    background: linear-gradient(90deg, #1a1a1e 25%, #26262b 50%, #1a1a1e 75%);
+    background-size: 200% 100%;
+    animation: skelShift 1.3s linear infinite;   /* переливающийся блик */
+  }
+  .skel-name { width: 132px; height: 14px; vertical-align: middle; }
+  .skel-contacts { display: flex; align-items: center; gap: 14px; }
+  .skel-contacts .skel { height: 12px; }
+  .skel-contacts .skel:nth-child(1) { width: 64px; }
+  .skel-contacts .skel:nth-child(2) { width: 88px; }
+  .skel-contacts .skel:nth-child(3) { width: 108px; }
+  body:not(.is-loading) .skel-name,
+  body:not(.is-loading) .skel-contacts { display: none; }   /* данные загружены — скелетонов нет */
+  @keyframes skelShift { to { background-position: -200% 0; } }
 
   /* ---------- Кнопка и выпадающее меню контактов (мобильная шапка) ---------- */
   .contacts-toggle {
@@ -1116,6 +1193,33 @@ document.addEventListener("DOMContentLoaded", () => {
     padding: clamp(40px, 8vw, 90px) 0;
   }
 
+  /* ---------- Скелетон галереи: чёрные переливающиеся плитки при загрузке ---------- */
+  .skel-gallery { display: none; }
+  body.is-loading .skel-gallery {
+    display: grid; gap: var(--gap);
+    grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+  }
+  .skel-gallery i {
+    display: block; height: var(--h, 200px); border-radius: 2px;
+    background: linear-gradient(90deg, #131316 25%, #1f1f24 50%, #131316 75%);
+    background-size: 200% 100%;
+    animation: skelShift 1.3s linear infinite;
+  }
+
+  /* ---------- Мало фото на главной: сетка из N колонок во всю ширину (баннер) ---------- */
+  .gallery.is-banner {
+    display: grid; column-count: 1;
+    gap: var(--gap); align-items: start;   /* ячейка по высоте фото — без тёмных полос */
+    grid-template-columns: repeat(1, minmax(0, 1fr));   /* реальное значение ставит JS */
+  }
+  .gallery.is-banner .ph { margin-bottom: 0; }
+  .gallery.is-banner .ph img { width: 100%; height: auto; }
+  .gallery.is-banner.is-single .ph img {
+    max-height: 85vh;                /* вертикальное фото не растягивает страницу на 5 экранов */
+    object-fit: contain;             /* пропорции сохраняются, по бокам — тёмные поля */
+    margin: 0 auto;
+  }
+
   /* ---------- Увеличение фотографии при наведении (эффект Dock) ---------- */
   .ph { cursor: pointer; }
   @media (hover: hover) and (pointer: fine) {   /* только для устройств с мышью, не для тач-экранов */
@@ -1207,6 +1311,8 @@ document.addEventListener("DOMContentLoaded", () => {
     .bar { gap: 8px 16px; }
     .brand { font-size: 13px; letter-spacing: .14em; }
     #contactsHeader, #contactsFooter { display: none; }   /* в шапке и подвале — имя и кнопка */
+    .skel-contacts { display: none; }         /* на мобильном скелетон только у имени */
+    body.is-loading .skel-gallery { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
     .contacts-toggle { display: inline-flex; }
     .contacts { justify-content: flex-start; gap: 4px 16px; }
     .contacts a { font-size: 12.5px; }
@@ -1221,14 +1327,16 @@ document.addEventListener("DOMContentLoaded", () => {
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
     .ph { opacity: 1 !important; }      /* без анимации фото видны сразу */
+    .skel, .skel-gallery i { animation: none !important; }   /* скелетоны статичны */
   }
 </style>
 </head>
-<body>
+<body class="is-loading">
 <header class="site-header">
   <div class="bar">
-    <div class="brand" id="brandHeader">Фотограф</div>
+    <div class="brand"><span class="skel skel-name" aria-hidden="true"></span><span id="brandHeader"></span></div>
     <div class="head-right">
+      <div class="skel-contacts" aria-hidden="true"><i class="skel"></i><i class="skel"></i><i class="skel"></i></div>
       <nav class="contacts" id="contactsHeader" aria-label="Контакты"></nav>
       <button class="contacts-toggle" id="contactsToggle" type="button"
               aria-expanded="false" aria-controls="contactsMenu">
@@ -1276,6 +1384,12 @@ document.addEventListener("DOMContentLoaded", () => {
   <div class="feed-retry" id="feedRetry" hidden></div>
 
   <div class="gallery-wrap">
+    <div class="skel-gallery" id="skelGallery" aria-hidden="true">
+      <i style="--h: 250px"></i><i style="--h: 185px"></i><i style="--h: 305px"></i>
+      <i style="--h: 215px"></i><i style="--h: 265px"></i><i style="--h: 165px"></i>
+      <i style="--h: 290px"></i><i style="--h: 200px"></i><i style="--h: 235px"></i>
+      <i style="--h: 320px"></i><i style="--h: 195px"></i><i style="--h: 255px"></i>
+    </div>
     <div id="galleryEmpty" hidden></div>
     <div class="gallery" id="gallery"></div>
     <div class="feed-end" id="feedEnd" aria-hidden="true"></div>
@@ -1284,8 +1398,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <footer class="site-footer">
   <div class="bar">
-    <div class="brand" id="brandFooter">Фотограф</div>
+    <div class="brand"><span class="skel skel-name" aria-hidden="true"></span><span id="brandFooter"></span></div>
     <div class="head-right">
+      <div class="skel-contacts" aria-hidden="true"><i class="skel"></i><i class="skel"></i><i class="skel"></i></div>
       <nav class="contacts" id="contactsFooter" aria-label="Контакты"></nav>
       <button class="contacts-toggle" id="contactsToggleF" type="button"
               aria-expanded="false" aria-controls="contactsMenuF">
